@@ -1,6 +1,6 @@
 #!/bin/bash
-# Installs steam-screenshot-discord into ~/.local and starts it as a systemd
-# user service.
+# Builds steam-screenshot-discord (in a Rust container, with podman), installs
+# it into ~/.local and starts it as a systemd user service.
 #
 #   curl -fsSL https://raw.githubusercontent.com/KAMEDAkyosuke/steam-screenshot-discord/main/install.sh | bash
 #   or with the webhook URL given:
@@ -14,6 +14,7 @@ set -euo pipefail
 NAME="steam-screenshot-discord"
 REPO_RAW="https://raw.githubusercontent.com/KAMEDAkyosuke/$NAME/main"
 PREFIX="${HOME}/.local"
+LIB="$PREFIX/lib/$NAME"
 # The unit file reads its settings from here (%h/.config/...), so this ignores
 # XDG_CONFIG_HOME.
 CONFIG_DIR="${HOME}/.config/$NAME"
@@ -33,7 +34,7 @@ while (($#)); do
     esac
 done
 
-for c in python3 systemctl curl; do
+for c in podman systemctl curl sha256sum; do
     command -v "$c" >/dev/null || die "$c is required"
 done
 
@@ -67,15 +68,39 @@ if [[ -n "${BASH_SOURCE[0]:-}" && -f "${BASH_SOURCE[0]}" ]]; then
 fi
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
-for f in "$NAME" "$NAME.service"; do
+# The program's sources, built here into bin/steam-screenshot-discord.
+SOURCES=(
+    "Cargo.toml"
+    "Cargo.lock"
+    "src/main.rs"
+    "src/discord.rs"
+    "src/network.rs"
+    "src/queue.rs"
+    "src/sender.rs"
+    "src/steam.rs"
+    "src/watch.rs"
+)
+for f in "${SOURCES[@]}" "lib/build.sh" "$NAME.service"; do
+    mkdir -p "$tmp/$(dirname "$f")"
     if [[ -n "$src_dir" && -f "$src_dir/$f" ]]; then
         cp "$src_dir/$f" "$tmp/$f"
     else
         curl -fsSL "$REPO_RAW/$f" -o "$tmp/$f"
     fi
 done
+install -D -m 755 "$tmp/lib/build.sh" "$LIB/build.sh"
 
-install -D -m 755 "$tmp/$NAME" "$PREFIX/bin/$NAME"
+# The program is built only when its sources changed.
+want="$(cd "$tmp" && sha256sum "${SOURCES[@]}" | sha256sum | cut -d" " -f1)"
+if [[ -x "$LIB/$NAME" && "$(cat "$LIB/BUILD_VERSION" 2>/dev/null)" == "$want" ]]; then
+    echo "The program is up to date."
+else
+    echo "Building the program. This takes a few minutes and downloads about 1 GB (removed afterwards)."
+    "$LIB/build.sh" "$tmp" "$LIB" || die "the program could not be built"
+    echo "$want" >"$LIB/BUILD_VERSION"
+fi
+mkdir -p "$PREFIX/bin"
+ln -sf "$LIB/$NAME" "$PREFIX/bin/$NAME"
 install -D -m 644 "$tmp/$NAME.service" "$UNIT_DIR/$NAME.service"
 
 # The URL lets anyone post to the channel: only this user may read the file.
@@ -100,6 +125,11 @@ DISCORD_WEBHOOK_URL=$webhook
 # Text posted with each screenshot; {game} and {time} are replaced.
 #MESSAGE_FORMAT=📸 **{game}** — {time}
 
+# 1 to delete each screenshot (and its thumbnail) from this machine once it
+# has been posted. Steam's screenshot list may still show it until Steam
+# notices that the file is gone.
+#DELETE_AFTER_POST=0
+
 # Steam's data folder, if it is not found by itself.
 #STEAM_DIR=$HOME/.local/share/Steam
 EOF
@@ -120,5 +150,5 @@ echo
 echo "Installed $NAME $("$PREFIX/bin/$NAME" version). It is running and starts with your session."
 echo "New Steam screenshots will be posted to Discord."
 echo
-echo "To post a test message:  (set -a; . $CONFIG; $PREFIX/bin/$NAME test)"
+echo "To post a test message:  (set -a; . $CONFIG; set +a; $PREFIX/bin/$NAME test)"
 echo "To see what it does:     journalctl --user -u $NAME -f"
