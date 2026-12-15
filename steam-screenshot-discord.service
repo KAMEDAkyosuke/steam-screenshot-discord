@@ -1,0 +1,13 @@
+[Unit]
+Description=Post new Steam screenshots to Discord
+Documentation=https://github.com/KAMEDAkyosuke/steam-screenshot-discord
+
+[Service]
+EnvironmentFile=%h/.config/steam-screenshot-discord/config.env
+ExecStart=%h/.local/bin/steam-screenshot-discord run
+Environment=PYTHONUNBUFFERED=1
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target
