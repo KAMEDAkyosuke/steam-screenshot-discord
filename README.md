@@ -66,6 +66,9 @@ The settings are in `~/.config/steam-screenshot-discord/config.env`:
 | `DELETE_AFTER_POST` | `1` to delete each screenshot and its thumbnail from the machine once it has been posted. A screenshot that could not be posted is kept. Default: `0` |
 | `STEAM_DIR` | Steam's data folder, if it is not found by itself |
 
+> [!WARNING]
+> With `DELETE_AFTER_POST=1`, Steam's **Media** view keeps a broken placeholder for each deleted screenshot. Restarting Steam does not remove it. Steam does not notice files deleted outside it ([ValveSoftware/steam-for-linux#11772](https://github.com/ValveSoftware/steam-for-linux/issues/11772)). You can remove the placeholders in Media: open a placeholder's menu and choose **Delete**.
+
 After editing the file, restart the service:
 
 ```

@@ -126,8 +126,8 @@ DISCORD_WEBHOOK_URL=$webhook
 #MESSAGE_FORMAT=📸 **{game}** — {time}
 
 # 1 to delete each screenshot (and its thumbnail) from this machine once it
-# has been posted. Steam's screenshot list may still show it until Steam
-# notices that the file is gone.
+# has been posted. Steam's Media view then keeps a broken placeholder for it,
+# even after a restart: https://github.com/ValveSoftware/steam-for-linux/issues/11772
 #DELETE_AFTER_POST=0
 
 # Steam's data folder, if it is not found by itself.
